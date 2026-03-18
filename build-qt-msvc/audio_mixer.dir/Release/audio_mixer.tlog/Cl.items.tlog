@@ -1,0 +1,5 @@
+D:\Tools\Audio Mixer\src\main.cpp;D:\Tools\Audio Mixer\build-qt-msvc\audio_mixer.dir\Release\main.obj
+D:\Tools\Audio Mixer\src\wav_io.cpp;D:\Tools\Audio Mixer\build-qt-msvc\audio_mixer.dir\Release\wav_io.obj
+D:\Tools\Audio Mixer\src\audio_engine.cpp;D:\Tools\Audio Mixer\build-qt-msvc\audio_mixer.dir\Release\audio_engine.obj
+D:\Tools\Audio Mixer\src\playback.cpp;D:\Tools\Audio Mixer\build-qt-msvc\audio_mixer.dir\Release\playback.obj
+D:\Tools\Audio Mixer\src\api_client.cpp;D:\Tools\Audio Mixer\build-qt-msvc\audio_mixer.dir\Release\api_client.obj

@@ -1,0 +1,6 @@
+set(__QT_DEPLOY_TARGET_audio_mixer_FILE D:/Tools/Audio Mixer/build-qt-msvc/Debug/audio_mixer.exe)
+set(__QT_DEPLOY_TARGET_audio_mixer_TYPE EXECUTABLE)
+set(__QT_DEPLOY_TARGET_audio_mixer_RUNTIME_DLLS )
+set(__QT_DEPLOY_TARGET_audio_mixer_gui_FILE D:/Tools/Audio Mixer/build-qt-msvc/Debug/audio_mixer_gui.exe)
+set(__QT_DEPLOY_TARGET_audio_mixer_gui_TYPE EXECUTABLE)
+set(__QT_DEPLOY_TARGET_audio_mixer_gui_RUNTIME_DLLS D:/qt/6.10.2/msvc2022_64/bin/Qt6Widgetsd.dll;D:/qt/6.10.2/msvc2022_64/bin/Qt6Guid.dll;D:/qt/6.10.2/msvc2022_64/bin/Qt6Cored.dll)

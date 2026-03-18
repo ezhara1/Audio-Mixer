@@ -1,0 +1,4 @@
+D:/Tools/Audio Mixer/build-qt/CMakeFiles/audio_mixer.dir
+D:/Tools/Audio Mixer/build-qt/CMakeFiles/audio_mixer_gui.dir
+D:/Tools/Audio Mixer/build-qt/CMakeFiles/ALL_BUILD.dir
+D:/Tools/Audio Mixer/build-qt/CMakeFiles/ZERO_CHECK.dir

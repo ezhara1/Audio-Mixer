@@ -1,0 +1,10 @@
+^D:\TOOLS\AUDIO MIXER\BUILD-QT\CMAKEFILES\9C071198FFF1B28009CA7E2F34FAEC73\GENERATE.STAMP.RULE
+setlocal
+"C:\Program Files\CMake\bin\cmake.exe" "-SD:/Tools/Audio Mixer" "-BD:/Tools/Audio Mixer/build-qt" --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file "D:/Tools/Audio Mixer/build-qt/AudioMixerApp.sln"
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd
