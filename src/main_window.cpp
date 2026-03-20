@@ -97,8 +97,8 @@ MainWindow::MainWindow(QWidget* parent)
     auto* fadeInButton = new QPushButton("Fade In");
     auto* fadeOutButton = new QPushButton("Fade Out");
     auto* removeButton = new QPushButton("Remove Track");
-    auto* playTrackButton = new QPushButton("Play Track");
-    auto* playSegmentButton = new QPushButton("Play Segment");
+    auto* playTrackButton = new QPushButton("Play Mix");
+    auto* playSegmentButton = new QPushButton("Play Mix Segment");
     auto* stopPlaybackButton = new QPushButton("Stop");
 
     editGrid->addWidget(new QLabel("Trim Start(s)"), 0, 0);
@@ -285,11 +285,13 @@ void MainWindow::removeTrack() {
 
 void MainWindow::playTrack() {
     try {
-        const int index = selectedTrackIndex();
-        const Track& track = session_.tracks()[static_cast<std::size_t>(index)];
-        const AudioBuffer playable = playback::copyWithGain(track.clip, track.gain);
+        AudioBuffer playable = session_.mixDown();
+        if (playable.empty()) {
+            throw std::runtime_error("No tracks to play.");
+        }
+
         playback::playBuffer(playable);
-        setStatus(QString("Playing track %1").arg(index));
+        setStatus("Playing full mix.");
     } catch (const std::exception& ex) {
         showError(this, ex);
     }
@@ -297,20 +299,18 @@ void MainWindow::playTrack() {
 
 void MainWindow::playSegment() {
     try {
-        const int index = selectedTrackIndex();
-        const Track& track = session_.tracks()[static_cast<std::size_t>(index)];
-
         const double start = trimStartSpin_->value();
         const double end = trimEndSpin_->value();
 
-        AudioBuffer segment = playback::sliceBuffer(track.clip, start, end);
-        segment = playback::copyWithGain(segment, track.gain);
+        AudioBuffer segment = session_.mixRange(start, end);
+        if (segment.empty()) {
+            throw std::runtime_error("No audio overlaps the selected timeline range.");
+        }
 
         playback::playBuffer(segment);
-        setStatus(QString("Playing segment %1-%2s from track %3")
+        setStatus(QString("Playing mix segment %1-%2s")
                       .arg(start, 0, 'f', 2)
-                      .arg(end, 0, 'f', 2)
-                      .arg(index));
+                      .arg(end, 0, 'f', 2));
     } catch (const std::exception& ex) {
         showError(this, ex);
     }
