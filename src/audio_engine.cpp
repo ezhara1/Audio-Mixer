@@ -143,33 +143,59 @@ AudioBuffer AudioSession::mixDown() const {
         return {};
     }
 
-    const int sampleRate = tracks_.front().clip.sampleRate;
-    const int channels = tracks_.front().clip.channels;
-    const std::size_t channelCount = static_cast<std::size_t>(channels);
-
     std::size_t maxFrames = 0;
     for (const Track& track : tracks_) {
         const std::size_t startFrame = toFrames(track.clip, track.startSeconds);
         maxFrames = std::max(maxFrames, startFrame + track.clip.frameCount());
     }
 
+    const double endSeconds = static_cast<double>(maxFrames) /
+                              static_cast<double>(tracks_.front().clip.sampleRate);
+    return mixRange(0.0, endSeconds);
+}
+
+AudioBuffer AudioSession::mixRange(double startSeconds, double endSeconds) const {
+    if (tracks_.empty()) {
+        return {};
+    }
+    if (startSeconds < 0.0 || endSeconds <= startSeconds) {
+        throw std::invalid_argument("Invalid mix range.");
+    }
+
+    const int sampleRate = tracks_.front().clip.sampleRate;
+    const int channels = tracks_.front().clip.channels;
+    const std::size_t channelCount = static_cast<std::size_t>(channels);
+
+    const std::size_t mixStartFrame = toFrames(tracks_.front().clip, startSeconds);
+    const std::size_t mixEndFrame = toFrames(tracks_.front().clip, endSeconds);
+    if (mixEndFrame <= mixStartFrame) {
+        throw std::invalid_argument("Mix range is too small to render.");
+    }
+
     AudioBuffer mixed;
     mixed.sampleRate = sampleRate;
     mixed.channels = channels;
-    mixed.samples.assign(maxFrames * channelCount, 0.0F);
+    mixed.samples.assign((mixEndFrame - mixStartFrame) * channelCount, 0.0F);
 
     for (const Track& track : tracks_) {
         if (track.muted) {
             continue;
         }
 
-        const std::size_t startFrame = toFrames(track.clip, track.startSeconds);
-        const std::size_t trackFrames = track.clip.frameCount();
+        const std::size_t trackStartFrame = toFrames(track.clip, track.startSeconds);
+        const std::size_t trackEndFrame = trackStartFrame + track.clip.frameCount();
+        const std::size_t overlapStart = std::max(mixStartFrame, trackStartFrame);
+        const std::size_t overlapEnd = std::min(mixEndFrame, trackEndFrame);
+        if (overlapEnd <= overlapStart) {
+            continue;
+        }
 
-        for (std::size_t frame = 0; frame < trackFrames; ++frame) {
+        for (std::size_t frame = overlapStart; frame < overlapEnd; ++frame) {
+            const std::size_t srcFrame = frame - trackStartFrame;
+            const std::size_t dstFrame = frame - mixStartFrame;
             for (std::size_t ch = 0; ch < channelCount; ++ch) {
-                const std::size_t src = frame * channelCount + ch;
-                const std::size_t dst = (startFrame + frame) * channelCount + ch;
+                const std::size_t src = srcFrame * channelCount + ch;
+                const std::size_t dst = dstFrame * channelCount + ch;
                 mixed.samples[dst] += track.clip.samples[src] * track.gain;
             }
         }

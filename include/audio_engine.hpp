@@ -26,6 +26,7 @@ public:
     void removeTrack(std::size_t index);
 
     AudioBuffer mixDown() const;
+    AudioBuffer mixRange(double startSeconds, double endSeconds) const;
 
     const std::vector<Track>& tracks() const;
 
