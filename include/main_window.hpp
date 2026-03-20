@@ -2,14 +2,18 @@
 
 #include "audio_engine.hpp"
 
+#include <QElapsedTimer>
 #include <QMainWindow>
 #include <QString>
+
+#include <memory>
 
 class QLabel;
 class QLineEdit;
 class QListWidget;
 class QDoubleSpinBox;
 class QSpinBox;
+class QTimer;
 class TimelineWidget;
 
 class MainWindow : public QMainWindow {
@@ -44,6 +48,9 @@ private:
     std::string resolveApiKey() const;
     void refreshTrackViews();
     void setStatus(const QString& text);
+    void startPlaybackTimer(double durationSeconds, const QString& label);
+    void stopPlaybackTimer(const QString& statusText, bool finishedNaturally);
+    void updatePlaybackStatus();
 
     AudioSession session_;
 
@@ -64,5 +71,11 @@ private:
     QLineEdit* apiKeyEdit_ = nullptr;
     QLineEdit* apiOutputEdit_ = nullptr;
 
+    QLabel* playbackStatusLabel_ = nullptr;
     QLabel* statusLabel_ = nullptr;
+
+    QTimer* playbackTimer_ = nullptr;
+    std::unique_ptr<QElapsedTimer> playbackElapsed_;
+    double playbackDurationSeconds_ = 0.0;
+    QString playbackLabel_ = "idle";
 };

@@ -6,6 +6,7 @@
 #include "wav_io.hpp"
 
 #include <QDoubleSpinBox>
+#include <QElapsedTimer>
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QGridLayout>
@@ -17,9 +18,11 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <algorithm>
 #include <cstdlib>
 #include <stdexcept>
 
@@ -29,12 +32,29 @@ void showError(QWidget* parent, const std::exception& ex) {
     QMessageBox::critical(parent, "Audio Mixer Error", ex.what());
 }
 
+QString formatSeconds(double seconds) {
+    const double safeSeconds = std::max(0.0, seconds);
+    const int totalMilliseconds = static_cast<int>(safeSeconds * 1000.0);
+    const int totalSeconds = totalMilliseconds / 1000;
+    const int minutes = totalSeconds / 60;
+    const int secs = totalSeconds % 60;
+    const int tenths = (totalMilliseconds % 1000) / 100;
+    return QString("%1:%2.%3")
+        .arg(minutes, 2, 10, QChar('0'))
+        .arg(secs, 2, 10, QChar('0'))
+        .arg(tenths);
+}
+
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent) {
     setWindowTitle("Audio Mixer - Qt");
     resize(1200, 760);
+
+    playbackTimer_ = new QTimer(this);
+    playbackTimer_->setInterval(100);
+    connect(playbackTimer_, &QTimer::timeout, this, &MainWindow::updatePlaybackStatus);
 
     auto* root = new QWidget(this);
     auto* layout = new QVBoxLayout(root);
@@ -149,6 +169,9 @@ MainWindow::MainWindow(QWidget* parent)
     apiForm->addWidget(exportButton, 4, 0, 1, 2);
 
     layout->addWidget(apiGroup);
+
+    playbackStatusLabel_ = new QLabel("Playback: idle (00:00.0 / 00:00.0)");
+    layout->addWidget(playbackStatusLabel_);
 
     statusLabel_ = new QLabel("Ready.");
     layout->addWidget(statusLabel_);
@@ -286,10 +309,22 @@ void MainWindow::removeTrack() {
 void MainWindow::playTrack() {
     try {
         const int index = selectedTrackIndex();
-        const Track& track = session_.tracks()[static_cast<std::size_t>(index)];
-        const AudioBuffer playable = playback::copyWithGain(track.clip, track.gain);
+        const auto& tracks = session_.tracks();
+        const Track& selectedTrack = tracks[static_cast<std::size_t>(index)];
+
+        AudioBuffer mix = session_.mixDown();
+        if (mix.empty()) {
+            throw std::runtime_error("No tracks available to play.");
+        }
+
+        const double mixDuration = static_cast<double>(mix.frameCount()) / static_cast<double>(mix.sampleRate);
+        const double start = std::clamp(selectedTrack.startSeconds, 0.0, mixDuration);
+        AudioBuffer playable = playback::sliceBuffer(mix, start, mixDuration);
+
         playback::playBuffer(playable);
-        setStatus(QString("Playing track %1").arg(index));
+        startPlaybackTimer(mixDuration - start, QString("mix from track %1").arg(index));
+        setStatus(QString("Playing mix from %1s so tracks continue in timeline order.")
+                      .arg(start, 0, 'f', 2));
     } catch (const std::exception& ex) {
         showError(this, ex);
     }
@@ -298,16 +333,20 @@ void MainWindow::playTrack() {
 void MainWindow::playSegment() {
     try {
         const int index = selectedTrackIndex();
-        const Track& track = session_.tracks()[static_cast<std::size_t>(index)];
-
         const double start = trimStartSpin_->value();
         const double end = trimEndSpin_->value();
 
-        AudioBuffer segment = playback::sliceBuffer(track.clip, start, end);
-        segment = playback::copyWithGain(segment, track.gain);
+        AudioBuffer mix = session_.mixDown();
+        if (mix.empty()) {
+            throw std::runtime_error("No tracks available to play.");
+        }
 
+        AudioBuffer segment = playback::sliceBuffer(mix, start, end);
         playback::playBuffer(segment);
-        setStatus(QString("Playing segment %1-%2s from track %3")
+        startPlaybackTimer(end - start, QString("timeline segment %1-%2s")
+                                         .arg(start, 0, 'f', 2)
+                                         .arg(end, 0, 'f', 2));
+        setStatus(QString("Playing timeline segment %1-%2s (selected track %3 context).")
                       .arg(start, 0, 'f', 2)
                       .arg(end, 0, 'f', 2)
                       .arg(index));
@@ -318,7 +357,7 @@ void MainWindow::playSegment() {
 
 void MainWindow::stopPlayback() {
     playback::stop();
-    setStatus("Playback stopped.");
+    stopPlaybackTimer("Playback stopped.", false);
 }
 
 void MainWindow::browseApiOutput() {
@@ -438,4 +477,49 @@ void MainWindow::refreshTrackViews() {
 
 void MainWindow::setStatus(const QString& text) {
     statusLabel_->setText(text);
+}
+
+void MainWindow::startPlaybackTimer(double durationSeconds, const QString& label) {
+    playbackTimer_->stop();
+    playbackDurationSeconds_ = std::max(0.0, durationSeconds);
+    playbackLabel_ = label;
+    playbackElapsed_ = std::make_unique<QElapsedTimer>();
+    playbackElapsed_->start();
+    updatePlaybackStatus();
+    if (playbackDurationSeconds_ > 0.0) {
+        playbackTimer_->start();
+    }
+}
+
+void MainWindow::stopPlaybackTimer(const QString& statusText, bool finishedNaturally) {
+    playbackTimer_->stop();
+
+    const QString elapsed = finishedNaturally ? formatSeconds(playbackDurationSeconds_)
+                                              : formatSeconds(playbackElapsed_ ? playbackElapsed_->elapsed() / 1000.0 : 0.0);
+    const QString total = formatSeconds(playbackDurationSeconds_);
+    playbackStatusLabel_->setText(
+        QString("Playback: %1 (%2 / %3)")
+            .arg(finishedNaturally ? "finished" : "stopped")
+            .arg(elapsed)
+            .arg(total));
+
+    playbackElapsed_.reset();
+    playbackDurationSeconds_ = 0.0;
+    playbackLabel_ = "idle";
+    setStatus(statusText);
+}
+
+void MainWindow::updatePlaybackStatus() {
+    const double elapsedSeconds = playbackElapsed_ == nullptr ? 0.0 : playbackElapsed_->elapsed() / 1000.0;
+    const double clampedElapsed = std::min(elapsedSeconds, playbackDurationSeconds_);
+
+    playbackStatusLabel_->setText(
+        QString("Playback: %1 (%2 / %3)")
+            .arg(playbackLabel_)
+            .arg(formatSeconds(clampedElapsed))
+            .arg(formatSeconds(playbackDurationSeconds_)));
+
+    if (elapsedSeconds >= playbackDurationSeconds_) {
+        stopPlaybackTimer("Playback finished.", true);
+    }
 }
